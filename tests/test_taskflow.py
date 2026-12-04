@@ -30,8 +30,8 @@ class TaskflowTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
-    def handoff(self, token, worker="fixture", approval="synthetic-test-approval"):
-        return self.cli("handoff", worker, "--approved-plan", token, "--approval-ref", approval)
+    def handoff(self, token, worker="fixture", active=0, quota="available", extra=()):
+        return self.cli("handoff", worker, "--plan-id", token, "--active", str(active), "--quota", quota, *extra)
 
     def test_resume_persistent_record(self):
         self.data["next"] = "Review diff and run tests"
@@ -65,11 +65,49 @@ class TaskflowTests(unittest.TestCase):
         self.save()
         self.assertEqual(token, self.plan()["plan_id"])
 
-    def test_missing_approval_and_unknown_worker(self):
+    def test_unknown_worker(self):
         token = self.plan()["plan_id"]
-        self.assertNotEqual(self.cli("handoff", "fixture").returncode, 0)
-        self.assertNotEqual(self.handoff(token, approval=" ").returncode, 0)
         self.assertIn("worker not in", self.handoff(token, worker="extra").stderr)
+
+    def test_plan_shows_capacity_and_quota_without_launching(self):
+        self.assertEqual(self.plan()["dispatch"]["status"], "needs_active_count")
+        for active, quota, expected in (
+            (1, "unknown", "within_standing_limit"),
+            (2, "available", "needs_owner_approval"),
+            (0, "exhausted", "pause_quota"),
+        ):
+            with self.subTest(active=active, quota=quota):
+                result = self.cli("plan", "--active", str(active), "--quota", quota)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                dispatch = json.loads(result.stdout)["dispatch"]
+                self.assertEqual(dispatch["status"], expected)
+                self.assertEqual(dispatch["projected_total"], active + 2)
+
+    def test_three_concurrent_need_no_one_off_approval(self):
+        result = self.handoff(self.plan()["plan_id"], active=1, quota="unknown")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_session_cap_requires_exact_owner_exception(self):
+        token = self.plan()["plan_id"]
+        self.assertIn("above the standing limit", self.handoff(token, active=2).stderr)
+        ref = ("--approval-ref", "synthetic-test-approval")
+        for total in ("3", "5"):
+            self.assertIn("above the standing limit",
+                          self.handoff(token, active=2, extra=(*ref, "--approved-total", total)).stderr)
+        result = self.handoff(token, active=2, extra=(*ref, "--approved-total", "4"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("synthetic-test-approval", result.stdout)
+
+    def test_platform_quota_blocks_even_an_approved_exception(self):
+        result = self.handoff(self.plan()["plan_id"], active=2, quota="exhausted",
+                              extra=("--approval-ref", "synthetic-test-approval", "--approved-total", "4"))
+        self.assertIn("platform quota exhausted", result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_handoff_requires_current_capacity_and_quota_inputs(self):
+        token = self.plan()["plan_id"]
+        self.assertNotEqual(self.cli("handoff", "fixture", "--plan-id", token).returncode, 0)
+        self.assertIn("nonnegative", self.handoff(token, active=-1).stderr)
 
     def test_parent_escape_rejected(self):
         for path in ("tools/edit.py", "../other", "/outside", "Fixtures/alt.json", "fixtures-old/x"):
