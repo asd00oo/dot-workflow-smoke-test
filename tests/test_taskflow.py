@@ -14,14 +14,14 @@ class TaskflowTests(unittest.TestCase):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.record = Path(directory.name) / "task.json"
-        self.data = json.loads((ROOT / "examples/task.json").read_text())
+        self.data = json.loads((ROOT / ".codex/examples/task.json").read_text())
         self.save()
 
     def save(self):
         self.record.write_text(json.dumps(self.data), encoding="utf-8")
 
     def cli(self, command, *args):
-        return subprocess.run([sys.executable, "-B", str(ROOT / "tools/taskflow.py"),
+        return subprocess.run([sys.executable, "-B", str(ROOT / ".codex/tools/taskflow.py"),
                                command, str(self.record), *args], capture_output=True,
                               text=True, timeout=10)
 

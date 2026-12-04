@@ -7,7 +7,7 @@ from pathlib import Path
 from string import Template
 
 ROOT = Path(__file__).resolve().parents[1]
-PROMPT = ROOT / ".agents/skills/scoped-handoff/prompts/worker.txt"
+PROMPT = ROOT / "skills/scoped-handoff/prompts/worker.txt"
 ID = r"[a-z0-9][a-z0-9-]{0,39}"
 COMPONENT = r"\.?[a-zA-Z0-9_][a-zA-Z0-9_.-]*"
 
