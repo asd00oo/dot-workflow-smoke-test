@@ -1,0 +1,24 @@
+{
+  "id": "sample",
+  "repository": "example/demo",
+  "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "goal": "Prepare a tiny reusable fixture",
+  "acceptance": ["The fixture tests pass"],
+  "write_paths": ["fixtures", "tests"],
+  "progress": "Fixture drafted",
+  "next": "Run the tests in the same session",
+  "children": [
+    {
+      "id": "fixture",
+      "goal": "Add a sample fixture",
+      "acceptance": ["The sample parses"],
+      "write_paths": ["fixtures/sample.json"]
+    },
+    {
+      "id": "tests",
+      "goal": "Add cases against the agreed fixture interface",
+      "acceptance": ["Acceptance cases run"],
+      "write_paths": ["tests/test_sample.py"]
+    }
+  ]
+}
