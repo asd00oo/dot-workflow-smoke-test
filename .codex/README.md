@@ -11,6 +11,7 @@ source material outside Git. Never copy a local or home `.codex` directory here.
 | Standalone taskflow CLI | [tools/taskflow.py](tools/taskflow.py) |
 | Synthetic runnable fixture | [examples/task.json](examples/task.json) |
 | Offline audio, reading and video analysis | [Agent skill](skills/av-perception/SKILL.md) · [CLI](tools/av.py) · [Linux / Windows setup](skills/av-perception/references/usage.md) · [Validation](skills/av-perception/references/validation.md) |
+| Offline listening triage, native audio models and blind A/B | [Agent skill](skills/listening-review/SKILL.md) · [CLI](tools/listen.py) · [Blind trials](tools/listen_trial.py) · [Evidence](skills/listening-review/references/results.md) |
 
 Run from the repository root:
 
