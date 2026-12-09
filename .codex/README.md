@@ -10,6 +10,7 @@ source material outside Git. Never copy a local or home `.codex` directory here.
 | Scoped handoff workflow, references, and prompt | [skills/scoped-handoff/](skills/scoped-handoff/SKILL.md) |
 | Standalone taskflow CLI | [tools/taskflow.py](tools/taskflow.py) |
 | Synthetic runnable fixture | [examples/task.json](examples/task.json) |
+| Offline audio, reading and video analysis | [Agent skill](skills/av-perception/SKILL.md) · [CLI](tools/av.py) · [Linux / Windows setup](skills/av-perception/references/usage.md) · [Validation](skills/av-perception/references/validation.md) |
 
 Run from the repository root:
 
