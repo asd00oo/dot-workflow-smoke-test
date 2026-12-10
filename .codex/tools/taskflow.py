@@ -9,6 +9,8 @@ from string import Template
 ROOT = Path(__file__).resolve().parents[1]
 PROMPT = ROOT / "skills/scoped-handoff/prompts/worker.txt"
 ID = r"[a-z0-9][a-z0-9-]{0,39}"
+DEFAULT_CONCURRENT_LIMIT = 3
+QUOTA_STATES = ("available", "unknown", "exhausted")
 COMPONENT = r"\.?[a-zA-Z0-9_][a-zA-Z0-9_.-]*"
 
 
@@ -80,16 +82,51 @@ def checked_plan(record):
     return plan, hashlib.sha256(encoded.encode()).hexdigest()
 
 
+def nonnegative_int(text):
+    try:
+        n = int(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected a nonnegative count") from exc
+    if n < 0:
+        raise argparse.ArgumentTypeError("expected a nonnegative count")
+    return n
+
+
+def dispatch_status(child_count, active, quota):
+    projected = None if active is None else active + child_count
+    if not child_count:
+        status = "leader_only"
+    elif quota == "exhausted":
+        status = "pause_quota"
+    elif projected is None:
+        status = "needs_active_count"
+    elif projected > DEFAULT_CONCURRENT_LIMIT:
+        status = "needs_owner_approval"
+    else:
+        status = "within_standing_limit"
+    return dict(status=status, active_outside_plan=active, projected_total=projected,
+                standing_limit=DEFAULT_CONCURRENT_LIMIT, quota=quota)
+
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("resume", "plan", "handoff"):
         cmd = sub.add_parser(name)
         cmd.add_argument("record", type=Path)
+        if name in ("plan", "handoff"):
+            required = name == "handoff"
+            cmd.add_argument("--active", type=nonnegative_int, required=required,
+                             help="Current active children across the leader's projects, outside this plan")
+            cmd.add_argument("--quota", choices=QUOTA_STATES, required=required,
+                             default="unknown", help="Observed platform allowance; unknown is not confirmation")
         if name == "handoff":
             cmd.add_argument("worker")
-            cmd.add_argument("--approved-plan", required=True)
-            cmd.add_argument("--approval-ref", required=True, help="Private reference to verified owner approval; not printed")
+            cmd.add_argument("--plan-id", "--approved-plan", dest="plan_id", required=True)
+            cmd.add_argument("--approved-total", type=nonnegative_int,
+                             help="Projected concurrent total explicitly approved by the owner")
+            cmd.add_argument("--approval-ref", help="Private reference to verified owner exception; not printed")
     args = parser.parse_args(argv)
     try:
         record = json.loads(args.record.read_text(encoding="utf-8"))
@@ -99,14 +136,21 @@ def main(argv=None):
             summary.update(progress=string(record, "progress"), next=string(record, "next"))
             print(json.dumps(summary, ensure_ascii=True, indent=2))
         elif args.command == "plan":
-            print(json.dumps({"plan_id": token, "child_count": len(plan["children"]), "scope": plan},
-                             ensure_ascii=True, indent=2))
+            dispatch = dispatch_status(len(plan["children"]), args.active, args.quota)
+            print(json.dumps({"plan_id": token, "child_count": len(plan["children"]), "scope": plan,
+                              "dispatch": dispatch}, ensure_ascii=True, indent=2))
         else:
-            if not args.approval_ref.strip() or args.approved_plan != token:
-                raise ValueError("approval missing or scope changed; verify a fresh owner decision")
+            if args.plan_id != token:
+                raise ValueError("scope changed; review the new plan before dispatch")
             child = next((c for c in plan["children"] if c["id"] == args.worker), None)
             if child is None:
-                raise ValueError("worker not in the approved plan")
+                raise ValueError("worker not in the plan")
+            dispatch = dispatch_status(len(plan["children"]), args.active, args.quota)
+            if dispatch["status"] == "pause_quota":
+                raise ValueError("platform quota exhausted; save progress and wait, do not switch sessions")
+            if dispatch["status"] == "needs_owner_approval":
+                if not (args.approval_ref or "").strip() or args.approved_total != dispatch["projected_total"]:
+                    raise ValueError("above the standing limit; verify owner approval for this plan and projected total")
             fields = dict(repository=plan["repository"], base=plan["base"], task=plan["id"],
                           parent_goal=plan["goal"], worker=child["id"], goal=child["goal"],
                           acceptance=child["acceptance"], paths=child["write_paths"])

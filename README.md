@@ -30,17 +30,25 @@ For real work, copy the example to a private path outside Git, set the target,
 scope and base SHA, and update progress and the next action there. Use `resume`
 to return to the same task. No child sessions are needed by default.
 
-If the owner approves the exact proposed count and division of work, the leader
-may render one bounded prompt with:
+For independent work, the leader may delegate within the entrusted scope
+up to three concurrent child sessions across projects. First check current
+activity and quota, then pass the active count outside the proposed batch
+(with uncertain admissions counted as active). For this example only, no
+other children are active and the quota status is unknown:
 
 ```sh
-python3 .codex/tools/taskflow.py handoff /path/to/task.json fixture \
-  --approved-plan "$APPROVED_PLAN_ID" --approval-ref "$PRIVATE_APPROVAL_REF"
+python3 .codex/tools/taskflow.py plan .codex/examples/task.json --active 0 --quota unknown
+python3 .codex/tools/taskflow.py handoff .codex/examples/task.json fixture \
+  --plan-id "$REVIEWED_PLAN_ID" --active 0 --quota unknown
 ```
 
-Only supply those values after checking the actual owner decision. The plan ID
-detects a changed scope; the program does not verify consent or launch anything.
-The bundled example and test approvals are synthetic.
+The tool renders only a preview; it cannot start a session, read usage, or
+prove approval. Do not assume unknown quota is available; run conservatively.
+Above three, obtain the owner's approval of the exact split and projected
+concurrency, then add `--approved-total N --approval-ref "$PRIVATE_APPROVAL_REF"`.
+An exhausted quota always blocks dispatch, regardless of owner approval.
+Save progress and the next step; do not open a replacement chat or keep retrying
+to evade a platform limit. Confirm actual results before reporting or integrating.
 
 ## Tool sandbox
 
